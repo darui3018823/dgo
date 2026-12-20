@@ -132,6 +132,11 @@ type ApplicationCommandOption struct {
 	Required     bool                        `json:"required"`
 	Options      []*ApplicationCommandOption `json:"options"`
 
+	// FileTypes restricts which files users can upload to an attachment
+	// option. Each entry is "image", "video", "audio" or a dot-prefixed
+	// extension such as ".pdf"; max 10.
+	FileTypes []string `json:"file_types,omitempty"`
+
 	// NOTE: mutually exclusive with Choices.
 	Autocomplete bool                              `json:"autocomplete"`
 	Choices      []*ApplicationCommandOptionChoice `json:"choices"`
@@ -407,6 +412,9 @@ type MessageComponentInteractionData struct {
 
 	// NOTE: Only filled when ComponentType is SelectMenuComponent (3). Otherwise is nil.
 	Values []string `json:"values"`
+
+	// ID is the numeric identifier of the component that was used.
+	ID int `json:"id,omitempty"`
 }
 
 // MessageComponentInteractionDataResolved contains the resolved data of selected option.

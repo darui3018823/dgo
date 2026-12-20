@@ -33,6 +33,10 @@ const (
 	RadioGroupComponent            ComponentType = 21
 	CheckboxGroupComponent         ComponentType = 22
 	CheckboxComponent              ComponentType = 23
+	CollapsibleComponent           ComponentType = 24
+	OverflowMenuComponent          ComponentType = 25
+	MenuActionItemComponent        ComponentType = 26
+	ColorPickerComponent           ComponentType = 28
 )
 
 // MessageComponent is a base interface for all message components.
@@ -89,6 +93,14 @@ func (umc *unmarshalableMessageComponent) UnmarshalJSON(src []byte) error {
 		umc.MessageComponent = &CheckboxGroup{}
 	case CheckboxComponent:
 		umc.MessageComponent = &Checkbox{}
+	case CollapsibleComponent:
+		umc.MessageComponent = &Collapsible{}
+	case OverflowMenuComponent:
+		umc.MessageComponent = &OverflowMenu{}
+	case MenuActionItemComponent:
+		umc.MessageComponent = &MenuActionItem{}
+	case ColorPickerComponent:
+		umc.MessageComponent = &ColorPicker{}
 	default:
 		umc.MessageComponent = &UnknownComponent{}
 	}
@@ -393,7 +405,7 @@ type Section struct {
 	ID int `json:"id,omitempty"`
 	// Array of text display components; max of 3.
 	Components []MessageComponent `json:"components"`
-	// Can be Button or Thumbnail
+	// Can be Button, Thumbnail or OverflowMenu.
 	Accessory MessageComponent `json:"accessory"`
 }
 
@@ -470,7 +482,23 @@ type Thumbnail struct {
 	Media       UnfurledMediaItem `json:"media"`
 	Description *string           `json:"description,omitempty"`
 	Spoiler     bool              `json:"spoiler,omitempty"`
+	// Size controls how large the thumbnail renders. The zero value is
+	// ThumbnailSizeLargeResponsive, which is also Discord's default.
+	Size ThumbnailSize `json:"size,omitempty"`
 }
+
+// ThumbnailSize is the rendered size of a Thumbnail component. Responsive
+// sizes switch to a smaller size when the message has less room to display.
+type ThumbnailSize uint
+
+// Thumbnail sizes.
+const (
+	ThumbnailSizeLargeResponsive  ThumbnailSize = 0
+	ThumbnailSizeLarge            ThumbnailSize = 1
+	ThumbnailSizeMediumResponsive ThumbnailSize = 2
+	ThumbnailSizeMedium           ThumbnailSize = 3
+	ThumbnailSizeSmall            ThumbnailSize = 4
+)
 
 // Type is a method to get the type of a component.
 func (Thumbnail) Type() ComponentType {
@@ -684,11 +712,15 @@ func (l Label) MarshalJSON() ([]byte, error) {
 
 // FileUpload is an interactive modal component for uploading files.
 type FileUpload struct {
-	ID        int      `json:"id,omitempty"`
-	CustomID  string   `json:"custom_id,omitempty"`
-	MinValues *int     `json:"min_values,omitempty"`
-	MaxValues int      `json:"max_values,omitempty"`
-	Required  *bool    `json:"required,omitempty"`
+	ID        int    `json:"id,omitempty"`
+	CustomID  string `json:"custom_id,omitempty"`
+	MinValues *int   `json:"min_values,omitempty"`
+	MaxValues int    `json:"max_values,omitempty"`
+	Required  *bool  `json:"required,omitempty"`
+	// FileTypes restricts which files users can upload. Each entry is
+	// "image", "video", "audio" or a dot-prefixed extension such as ".pdf";
+	// max 10. Discord only matches against the file extension.
+	FileTypes []string `json:"file_types,omitempty"`
 	Values    []string `json:"values,omitempty"`
 }
 
@@ -817,9 +849,48 @@ func (c Checkbox) MarshalJSON() ([]byte, error) {
 }
 
 // UnfurledMediaItem represents an unfurled media item.
+//
+// Only URL is settable by applications. The remaining fields are populated by
+// Discord in responses and are ignored when sent.
 type UnfurledMediaItem struct {
 	URL string `json:"url"`
+
+	ProxyURL            string                 `json:"proxy_url,omitempty"`
+	Width               *int                   `json:"width,omitempty"`
+	Height              *int                   `json:"height,omitempty"`
+	Placeholder         string                 `json:"placeholder,omitempty"`
+	PlaceholderVersion  int                    `json:"placeholder_version,omitempty"`
+	ContentType         string                 `json:"content_type,omitempty"`
+	Flags               UnfurledMediaItemFlags `json:"flags,omitempty"`
+	ContentScanMetadata *ContentScanMetadata   `json:"content_scan_metadata,omitempty"`
+	AttachmentID        string                 `json:"attachment_id,omitempty"`
 }
+
+// UnfurledMediaItemFlags are flags set by Discord on an unfurled media item.
+type UnfurledMediaItemFlags int
+
+// Unfurled media item flags.
+const (
+	// UnfurledMediaItemFlagIsAnimated indicates the image is animated.
+	UnfurledMediaItemFlagIsAnimated UnfurledMediaItemFlags = 1 << 0
+)
+
+// ContentScanMetadata holds the result of Discord's content scanning for a
+// media item. Scanning can finish after the message is sent, so the metadata
+// may first appear in a later Message Update event.
+type ContentScanMetadata struct {
+	Flags ContentScanMetadataFlags `json:"flags"`
+}
+
+// ContentScanMetadataFlags are the flags reported by Discord's content scanning.
+type ContentScanMetadataFlags int
+
+// Content scan metadata flags.
+const (
+	ContentScanMetadataFlagIsExplicitContent ContentScanMetadataFlags = 1 << 0
+	ContentScanMetadataFlagIsGoreContent     ContentScanMetadataFlags = 1 << 1
+	ContentScanMetadataFlagIsSelfHarmContent ContentScanMetadataFlags = 1 << 2
+)
 
 // UnfurledMediaItemLoadingState is the loading state of the unfurled media item.
 type UnfurledMediaItemLoadingState uint
@@ -939,6 +1010,13 @@ func validateModalComponent(component MessageComponent, customIDs map[string]str
 			return errors.New("checkbox must not be nil")
 		}
 		return validateCustomID(c.CustomID, customIDs)
+	case ColorPicker:
+		return validateColorPicker(c, customIDs)
+	case *ColorPicker:
+		if c == nil {
+			return errors.New("color picker must not be nil")
+		}
+		return validateColorPicker(*c, customIDs)
 	default:
 		return fmt.Errorf("unsupported component implementation %T", component)
 	}
@@ -957,7 +1035,8 @@ func validateLabel(label Label, customIDs map[string]struct{}) error {
 	switch label.Component.Type() {
 	case SelectMenuComponent, TextInputComponent, UserSelectMenuComponent,
 		RoleSelectMenuComponent, MentionableSelectMenuComponent, ChannelSelectMenuComponent,
-		FileUploadComponent, RadioGroupComponent, CheckboxGroupComponent, CheckboxComponent:
+		FileUploadComponent, RadioGroupComponent, CheckboxGroupComponent, CheckboxComponent,
+		ColorPickerComponent:
 	default:
 		return fmt.Errorf("component type %d cannot be used in a label", label.Component.Type())
 	}
@@ -1047,11 +1126,24 @@ func validateFileUpload(upload FileUpload, customIDs map[string]struct{}) error 
 	if err := validateCustomID(upload.CustomID, customIDs); err != nil {
 		return err
 	}
+	if len(upload.FileTypes) > 10 {
+		return errors.New("file_types must contain at most 10 items")
+	}
 	maxValues := upload.MaxValues
 	if maxValues == 0 {
 		maxValues = 1
 	}
 	return validateMinMax(upload.MinValues, maxValues, 10, upload.Required)
+}
+
+func validateColorPicker(picker ColorPicker, customIDs map[string]struct{}) error {
+	if err := validateCustomID(picker.CustomID, customIDs); err != nil {
+		return err
+	}
+	if picker.Default != nil && (*picker.Default < 0 || *picker.Default > MaxColorPickerValue) {
+		return errors.New("default must be between 0 and 16777215")
+	}
+	return nil
 }
 
 func validateRadioGroup(group RadioGroup, customIDs map[string]struct{}) error {

@@ -2,6 +2,8 @@ module github.com/darui3018823/dgo/examples/linked_roles
 
 go 1.27.4
 
+toolchain go1.27.5
+
 replace github.com/darui3018823/dgo => ../../
 
 require (

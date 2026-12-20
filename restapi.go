@@ -1110,20 +1110,52 @@ func (s *Session) UserGuildMember(guildID string, options ...RequestOption) (st 
 // afterID     : If provided all guilds returned will be after given ID.
 // withCounts  : Whether to include approximate member and presence counts or not.
 func (s *Session) UserGuilds(limit int, beforeID, afterID string, withCounts bool, options ...RequestOption) (st []*UserGuild, err error) {
+	return s.UserGuildsComplex(&UserGuildsParams{
+		Limit:      limit,
+		BeforeID:   beforeID,
+		AfterID:    afterID,
+		WithCounts: withCounts,
+	}, options...)
+}
+
+// UserGuildsParams are the query parameters for UserGuildsComplex.
+type UserGuildsParams struct {
+	Limit      int
+	BeforeID   string
+	AfterID    string
+	WithCounts bool
+	// Shard only returns guilds in this shard, from 0 to max_concurrency - 1
+	// of GatewayBot's SessionStartLimit. Discord requires it for bots that
+	// use large bot sharding and answers 400 without it.
+	Shard *int
+}
+
+// UserGuildsComplex returns the guilds the current user is a member of, with
+// every query parameter Discord supports. params may be nil.
+func (s *Session) UserGuildsComplex(params *UserGuildsParams, options ...RequestOption) (st []*UserGuild, err error) {
+	if params == nil {
+		params = &UserGuildsParams{}
+	}
+	if params.Shard != nil && *params.Shard < 0 {
+		return nil, fmt.Errorf("shard must not be negative")
+	}
 
 	v := url.Values{}
 
-	if limit > 0 {
-		v.Set("limit", strconv.Itoa(limit))
+	if params.Limit > 0 {
+		v.Set("limit", strconv.Itoa(params.Limit))
 	}
-	if afterID != "" {
-		v.Set("after", afterID)
+	if params.AfterID != "" {
+		v.Set("after", params.AfterID)
 	}
-	if beforeID != "" {
-		v.Set("before", beforeID)
+	if params.BeforeID != "" {
+		v.Set("before", params.BeforeID)
 	}
-	if withCounts {
+	if params.WithCounts {
 		v.Set("with_counts", "true")
+	}
+	if params.Shard != nil {
+		v.Set("shard", strconv.Itoa(*params.Shard))
 	}
 
 	uri := EndpointUserGuilds("@me")
@@ -3081,6 +3113,61 @@ func (s *Session) ChannelInviteCreate(channelID string, i Invite, options ...Req
 	return
 }
 
+// ChannelInviteCreateParams are the parameters for ChannelInviteCreateComplex.
+// All fields are optional.
+type ChannelInviteCreateParams struct {
+	// MaxAge is the invite duration in seconds, or 0 for never. Discord
+	// defaults to 86400 when nil.
+	MaxAge *int `json:"max_age,omitempty"`
+	// MaxUses is the maximum number of uses, or 0 for unlimited.
+	MaxUses   int  `json:"max_uses,omitempty"`
+	Temporary bool `json:"temporary,omitempty"`
+	Unique    bool `json:"unique,omitempty"`
+
+	// TargetType is the type of target for a voice channel invite.
+	TargetType InviteTargetType `json:"target_type,omitempty"`
+	// TargetUserID is the streaming user to display. Required when TargetType
+	// is InviteTargetStream.
+	TargetUserID string `json:"target_user_id,omitempty"`
+	// TargetApplicationID is the embedded application to open. Required when
+	// TargetType is InviteTargetEmbeddedApplication.
+	TargetApplicationID string `json:"target_application_id,omitempty"`
+
+	// TargetUserIDs restricts who can see and accept the invite; max 1000.
+	// Use InviteTargetUsersUpdate to upload a CSV file instead.
+	TargetUserIDs []string `json:"target_user_ids,omitempty"`
+	// RoleIDs are roles given to users who accept the invite. Requires
+	// MANAGE_ROLES, and cannot assign roles above the sender's.
+	RoleIDs []string `json:"role_ids,omitempty"`
+}
+
+// MaxInviteTargetUsers is the most user IDs Discord accepts in one invite
+// target-users request.
+const MaxInviteTargetUsers = 1000
+
+// ChannelInviteCreateComplex creates a new invite for the given channel with
+// every option Discord supports, including target users and roles.
+func (s *Session) ChannelInviteCreateComplex(channelID string, params *ChannelInviteCreateParams, options ...RequestOption) (st *Invite, err error) {
+	if strings.TrimSpace(channelID) == "" {
+		return nil, fmt.Errorf("channel ID cannot be empty")
+	}
+	if params == nil {
+		params = &ChannelInviteCreateParams{}
+	}
+	if len(params.TargetUserIDs) > MaxInviteTargetUsers {
+		return nil, fmt.Errorf("target user IDs must contain at most %d items", MaxInviteTargetUsers)
+	}
+
+	endpoint := EndpointChannelInvites(channelID)
+	body, err := s.RequestWithBucketID(http.MethodPost, endpoint, params, endpoint, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
 // GroupDMAddRecipient adds a user to a group DM. The access token must belong
 // to the recipient and have the gdm.join OAuth2 scope.
 func (s *Session) GroupDMAddRecipient(channelID, userID string, data *GroupDMAddRecipientParams, options ...RequestOption) (err error) {
@@ -3304,6 +3391,64 @@ func (s *Session) InviteTargetUsersUpdate(inviteID string, file *File, options .
 		0,
 		options...,
 	)
+	return err
+}
+
+// InviteTargetUserAdd adds a target user to an existing invite. The caller
+// must be the inviter or have MANAGE_GUILD.
+func (s *Session) InviteTargetUserAdd(inviteID, userID string, options ...RequestOption) error {
+	return s.inviteTargetUserRequest(http.MethodPut, inviteID, userID, options...)
+}
+
+// InviteTargetUserRemove removes a target user from an existing invite. The
+// caller must be the inviter or have MANAGE_GUILD.
+func (s *Session) InviteTargetUserRemove(inviteID, userID string, options ...RequestOption) error {
+	return s.inviteTargetUserRequest(http.MethodDelete, inviteID, userID, options...)
+}
+
+func (s *Session) inviteTargetUserRequest(method, inviteID, userID string, options ...RequestOption) error {
+	if strings.TrimSpace(inviteID) == "" {
+		return fmt.Errorf("invite code cannot be empty")
+	}
+	if strings.TrimSpace(userID) == "" {
+		return fmt.Errorf("user ID cannot be empty")
+	}
+	_, err := s.RequestWithBucketID(
+		method,
+		EndpointInviteTargetUser(inviteID, userID),
+		nil,
+		EndpointInviteTargetUser("", ""),
+		options...,
+	)
+	return err
+}
+
+// InviteTargetUsersBulkAdd adds up to MaxInviteTargetUsers target users to an
+// existing invite. The caller must be the inviter or have MANAGE_GUILD.
+func (s *Session) InviteTargetUsersBulkAdd(inviteID string, userIDs []string, options ...RequestOption) error {
+	return s.inviteTargetUsersBulk(EndpointInviteTargetUsersBulkAdd, inviteID, userIDs, options...)
+}
+
+// InviteTargetUsersBulkDelete removes up to MaxInviteTargetUsers target users
+// from an existing invite. The caller must be the inviter or have MANAGE_GUILD.
+func (s *Session) InviteTargetUsersBulkDelete(inviteID string, userIDs []string, options ...RequestOption) error {
+	return s.inviteTargetUsersBulk(EndpointInviteTargetUsersBulkDelete, inviteID, userIDs, options...)
+}
+
+func (s *Session) inviteTargetUsersBulk(endpointFor func(string) string, inviteID string, userIDs []string, options ...RequestOption) error {
+	if strings.TrimSpace(inviteID) == "" {
+		return fmt.Errorf("invite code cannot be empty")
+	}
+	if len(userIDs) == 0 {
+		return fmt.Errorf("user IDs cannot be empty")
+	}
+	if len(userIDs) > MaxInviteTargetUsers {
+		return fmt.Errorf("user IDs must contain at most %d items", MaxInviteTargetUsers)
+	}
+	data := struct {
+		UserIDs []string `json:"user_ids"`
+	}{userIDs}
+	_, err := s.RequestWithBucketID(http.MethodPost, endpointFor(inviteID), data, endpointFor(""), options...)
 	return err
 }
 

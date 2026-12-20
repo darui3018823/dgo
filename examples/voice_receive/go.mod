@@ -2,8 +2,6 @@ module github.com/darui3018823/dgo/examples/voice_receive
 
 go 1.27.4
 
-toolchain go1.27.5
-
 replace github.com/darui3018823/dgo => ../../
 
 require (

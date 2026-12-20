@@ -2,8 +2,6 @@ module github.com/darui3018823/dgo
 
 go 1.27.4
 
-toolchain go1.27.5
-
 require (
 	github.com/cloudflare/circl v1.6.4
 	github.com/gorilla/websocket v1.5.3

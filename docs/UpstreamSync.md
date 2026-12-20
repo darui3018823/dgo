@@ -35,3 +35,33 @@ implementations:
 
 Future reconciliations should append a dated section instead of rewriting past
 decisions. This preserves an auditable compatibility history.
+
+## 2026-12-20 review
+
+Upstream `master` has no commits after `f43dd94` (2026-02-14), so there is
+nothing new to classify since the 2026-07-29 reconciliation.
+
+This review instead compared dgo with the official
+[Discord API documentation](https://github.com/discord/discord-api-docs)
+(through 2026-12-18) and added the missing pieces directly:
+
+| Discord change | dgo addition |
+| --- | --- |
+| Overflow Menu, Menu Action Item, Collapsible, Color Picker components; Thumbnail `size` (2026-12-17) | `OverflowMenu`, `MenuActionItem`, `Collapsible`, `ColorPicker`, `Thumbnail.Size`, modal validation for Color Picker |
+| `actor` on bot join messages (2026-11-30) | `Message.Actor` |
+| Audio link previews (2026-11-23) | `EmbedTypeAudio`, `MessageEmbed.Audio` |
+| Channel obfuscation (2026-08-12, live 2026-11-16) | `ChannelFlagObfuscated`, `Channel.IsObfuscated`, `ObfuscatedChannelName` |
+| Member and role permission endpoints (2026-10-30) | `GuildMemberPermissions`, `GuildRolePermissions`, `ChannelMemberPermissions`, `ChannelRolePermissions` |
+| Channel and role position audit log events (2026-10-29) | `AuditLogActionChannelPositionUpdate`, `AuditLogActionRolePositionUpdate` |
+| Content scanning flags (2026-10-28) | Attachment, embed and unfurled media item flags, `ContentScanMetadata` |
+| Component embeds (2026-10-05) | `EmbedTypeComponents`, `MessageEmbed.Components` |
+| Invite target user endpoints (2026-09-18) | `ChannelInviteCreateComplex`, `InviteTargetUserAdd`, `InviteTargetUserRemove`, `InviteTargetUsersBulkAdd`, `InviteTargetUsersBulkDelete` |
+| `shard` param for Get Current User Guilds (2026-09-15) | `UserGuildsComplex` with `UserGuildsParams.Shard` |
+| `PRUNE_REQUIRES_ADMIN` and other guild features (2026-08-27) | `GuildFeaturePruneRequiresAdmin`, `GuildFeatureEnhancedRoleColors`, `GuildFeatureGuildTags`, `GuildFeatureGuestsEnabled` |
+| File type filtering (2026-08-05) | `FileUpload.FileTypes`, `ApplicationCommandOption.FileTypes` |
+| Attachment editing and `is_spoiler` (2026-06-24) | `MessageAttachment.Description`, `MessageAttachment.IsSpoiler`, `MessageSend.Attachments` |
+
+Not added: Identify `capabilities` (Discord documents no capability values
+yet), CDN AVIF output (dgo's CDN endpoint helpers only build fixed `.png` and
+`.gif` URLs, so format selection would need a new API of its own), and Social
+SDK client releases (not part of the bot API).

@@ -200,3 +200,22 @@ func TestMember_DisplayName(t *testing.T) {
 		}
 	})
 }
+
+func TestChannelObfuscation(t *testing.T) {
+	const payload = `{"id":"1","guild_id":"2","name":"___hidden___","type":0,"flags":131072,
+		"permission_overwrites":[{"id":"2","type":0,"allow":"0","deny":"1024"}]}`
+
+	var channel Channel
+	if err := json.Unmarshal([]byte(payload), &channel); err != nil {
+		t.Fatal(err)
+	}
+	if !channel.IsObfuscated() || channel.Name != ObfuscatedChannelName {
+		t.Fatalf("channel = %#v, want obfuscated", channel)
+	}
+	if (&Channel{Flags: ChannelFlagIsSpoilerChannel}).IsObfuscated() {
+		t.Fatal("spoiler channel reported as obfuscated")
+	}
+	if (*Channel)(nil).IsObfuscated() {
+		t.Fatal("nil channel reported as obfuscated")
+	}
+}

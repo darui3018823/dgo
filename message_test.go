@@ -405,3 +405,115 @@ func TestMessageReference_DefaultTypeIsDefault(t *testing.T) {
 		t.Error("Default message type should be MessageReferenceTypeDefault")
 	}
 }
+
+func TestMessageDecodesActorAttachmentAndEmbedAdditions(t *testing.T) {
+	const payload = `{
+		"id":"1","channel_id":"2","type":7,
+		"author":{"id":"bot"},
+		"actor":{"id":"inviter"},
+		"attachments":[{
+			"id":"10","filename":"clip.mp4","url":"https://cdn.example/clip.mp4",
+			"title":"Clip","description":"alt text","placeholder":"abc","placeholder_version":1,
+			"flags":201,
+			"clip_participants":[{"id":"streamer"}],
+			"clip_created_at":"2026-12-01T10:00:00Z"
+		}],
+		"embeds":[
+			{"type":"audio","url":"https://example.com/a.mp3","flags":64,
+			 "audio":{"url":"https://example.com/a.mp3","proxy_url":"https://media.example/a.mp3","content_type":"audio/mpeg"},
+			 "image":{"url":"https://example.com/a.gif","content_type":"image/gif","flags":32,"description":"cover"}},
+			{"type":"components","components":[{"type":17,"id":1,"components":[{"type":10,"id":2,"content":"Preview"}]}]}
+		]
+	}`
+
+	var message Message
+	if err := json.Unmarshal([]byte(payload), &message); err != nil {
+		t.Fatalf("unmarshal message: %v", err)
+	}
+	if message.Actor == nil || message.Actor.ID != "inviter" {
+		t.Fatalf("actor = %#v", message.Actor)
+	}
+
+	attachment := message.Attachments[0]
+	if attachment.Title != "Clip" || attachment.Description != "alt text" || attachment.Placeholder != "abc" ||
+		attachment.PlaceholderVersion != 1 || len(attachment.ClipParticipants) != 1 || attachment.ClipCreatedAt == nil {
+		t.Fatalf("unexpected attachment: %#v", attachment)
+	}
+	wantFlags := MessageAttachmentFlagsIsClip | MessageAttachmentFlagsIsSpoiler |
+		MessageAttachmentFlagsContainsGoreContent | MessageAttachmentFlagsContainsSelfHarmContent
+	if attachment.Flags != wantFlags || !attachment.Spoiler() {
+		t.Fatalf("attachment flags = %b, want %b", attachment.Flags, wantFlags)
+	}
+	if (*MessageAttachment)(nil).Spoiler() {
+		t.Fatal("nil attachment reported as spoiler")
+	}
+
+	audio := message.Embeds[0]
+	if audio.Type != EmbedTypeAudio || audio.Audio == nil || audio.Audio.ContentType != "audio/mpeg" ||
+		audio.Flags != MessageEmbedFlagsContainsGoreContent {
+		t.Fatalf("unexpected audio embed: %#v", audio)
+	}
+	if audio.Image == nil || audio.Image.Flags != MessageEmbedMediaFlagsIsAnimated || audio.Image.Description != "cover" {
+		t.Fatalf("unexpected embed image: %#v", audio.Image)
+	}
+
+	preview := message.Embeds[1]
+	if preview.Type != EmbedTypeComponents || len(preview.Components) != 1 {
+		t.Fatalf("unexpected component embed: %#v", preview)
+	}
+	container, ok := preview.Components[0].(*Container)
+	if !ok || len(container.Components) != 1 {
+		t.Fatalf("component embed child = %#v", preview.Components[0])
+	}
+}
+
+func TestMessageEmbedWithoutComponentsMarshalsUnchanged(t *testing.T) {
+	got, err := json.Marshal(&MessageEmbed{Title: "Hello", Type: EmbedTypeRich})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"type":"rich","title":"Hello"}` {
+		t.Fatalf("embed JSON = %s", got)
+	}
+
+	var embed MessageEmbed
+	if err := json.Unmarshal([]byte(`{"title":"Hello"}`), &embed); err != nil {
+		t.Fatal(err)
+	}
+	if embed.Components != nil {
+		t.Fatalf("components = %#v, want nil", embed.Components)
+	}
+}
+
+func TestMessageSendAttachmentMetadata(t *testing.T) {
+	spoiler := true
+	send := &MessageSend{
+		Content: "look",
+		Files:   []*File{{Name: "a.png", Reader: strings.NewReader("png")}},
+		Attachments: []*MessageAttachment{{
+			ID: "0", Filename: "a.png", Description: "a cat", IsSpoiler: &spoiler,
+		}},
+	}
+	got, err := json.Marshal(send)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Attachments []map[string]any `json:"attachments"`
+	}
+	if err := json.Unmarshal(got, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Attachments) != 1 || decoded.Attachments[0]["description"] != "a cat" ||
+		decoded.Attachments[0]["is_spoiler"] != true {
+		t.Fatalf("attachments JSON = %s", got)
+	}
+
+	withoutMetadata, err := json.Marshal(&MessageSend{Content: "plain"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(withoutMetadata), "attachments") {
+		t.Fatalf("message without attachment metadata sent attachments: %s", withoutMetadata)
+	}
+}

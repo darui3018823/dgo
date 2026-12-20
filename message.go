@@ -100,6 +100,10 @@ type Message struct {
 	// valid user (webhook-sent messages do not possess a full author).
 	Author *User `json:"author"`
 
+	// The user who triggered this message if it is not the author, such as
+	// the user who added the bot for a MessageTypeGuildMemberJoin message.
+	Actor *User `json:"actor,omitempty"`
+
 	// A list of attachments present in the message.
 	Attachments []*MessageAttachment `json:"attachments"`
 
@@ -412,19 +416,22 @@ type File struct {
 
 // MessageSend stores all parameters you can send with ChannelMessageSendComplex.
 type MessageSend struct {
-	Content           string                  `json:"content,omitempty"`
-	Embeds            []*MessageEmbed         `json:"embeds"`
-	TTS               bool                    `json:"tts"`
-	Components        []MessageComponent      `json:"components"`
-	Files             []*File                 `json:"-"`
-	AllowedMentions   *MessageAllowedMentions `json:"allowed_mentions,omitempty"`
-	Reference         *MessageReference       `json:"message_reference,omitempty"`
-	StickerIDs        []string                `json:"sticker_ids"`
-	Flags             MessageFlags            `json:"flags,omitempty"`
-	Poll              *Poll                   `json:"poll,omitempty"`
-	Nonce             interface{}             `json:"nonce,omitempty"`
-	EnforceNonce      bool                    `json:"enforce_nonce,omitempty"`
-	SharedClientTheme *SharedClientTheme      `json:"shared_client_theme,omitempty"`
+	Content         string                  `json:"content,omitempty"`
+	Embeds          []*MessageEmbed         `json:"embeds"`
+	TTS             bool                    `json:"tts"`
+	Components      []MessageComponent      `json:"components"`
+	Files           []*File                 `json:"-"`
+	AllowedMentions *MessageAllowedMentions `json:"allowed_mentions,omitempty"`
+	Reference       *MessageReference       `json:"message_reference,omitempty"`
+	StickerIDs      []string                `json:"sticker_ids"`
+	Flags           MessageFlags            `json:"flags,omitempty"`
+	Poll            *Poll                   `json:"poll,omitempty"`
+	Nonce           interface{}             `json:"nonce,omitempty"`
+	EnforceNonce    bool                    `json:"enforce_nonce,omitempty"`
+	// Attachments sets metadata for the uploaded Files, such as alt text
+	// (Description) or IsSpoiler. Each ID must match the index n of files[n].
+	Attachments       []*MessageAttachment `json:"attachments,omitempty"`
+	SharedClientTheme *SharedClientTheme   `json:"shared_client_theme,omitempty"`
 
 	// TODO: Remove this when compatibility is not required.
 	File *File `json:"-"`
@@ -580,6 +587,10 @@ func (s *Session) resolveAllowedMentions(mentions *MessageAllowedMentions) (*Mes
 }
 
 // A MessageAttachment stores data for message attachments.
+//
+// The same structure is used in message create and edit requests. When
+// editing, keep an attachment by sending its ID; Description and IsSpoiler
+// can also be changed on existing attachments.
 type MessageAttachment struct {
 	ID           string                 `json:"id"`
 	URL          string                 `json:"url"`
@@ -593,14 +604,55 @@ type MessageAttachment struct {
 	DurationSecs float64                `json:"duration_secs"`
 	Waveform     string                 `json:"waveform"`
 	Flags        MessageAttachmentFlags `json:"flags"`
+
+	// Title is the title of the file.
+	Title string `json:"title,omitempty"`
+	// Description is the alt text for the file (max 1024 characters).
+	Description string `json:"description,omitempty"`
+	// Placeholder is a thumbhash placeholder for images and videos.
+	Placeholder string `json:"placeholder,omitempty"`
+	// PlaceholderVersion is the version of Placeholder.
+	PlaceholderVersion int `json:"placeholder_version,omitempty"`
+	// ClipParticipants lists the users who were in the stream, for Clips.
+	ClipParticipants []*User `json:"clip_participants,omitempty"`
+	// ClipCreatedAt is when the Clip was created.
+	ClipCreatedAt *time.Time `json:"clip_created_at,omitempty"`
+	// Application is the application in the stream, for Clips, if recognized.
+	Application *Application `json:"application,omitempty"`
+
+	// IsSpoiler marks the attachment as a spoiler in create and edit
+	// requests. It is request-only; read MessageAttachmentFlagsIsSpoiler on
+	// received attachments instead.
+	IsSpoiler *bool `json:"is_spoiler,omitempty"`
+}
+
+// Spoiler reports whether the attachment is marked as a spoiler. It checks
+// MessageAttachmentFlagsIsSpoiler, since not every spoiler attachment uses
+// the legacy "SPOILER_" filename prefix.
+func (a *MessageAttachment) Spoiler() bool {
+	if a == nil {
+		return false
+	}
+	return a.Flags&MessageAttachmentFlagsIsSpoiler != 0
 }
 
 // MessageAttachmentFlags is the flags of a message attachment.
 type MessageAttachmentFlags int
 
 // Valid MessageAttachmentFlags values.
+//
+// The CONTAINS_* content scanning flags can be added after the message is
+// sent, in a later Message Update event. Attachments in an interaction's
+// resolved data never carry them.
 const (
-	MessageAttachmentFlagsIsRemix MessageAttachmentFlags = 1 << 2
+	MessageAttachmentFlagsIsClip                  MessageAttachmentFlags = 1 << 0
+	MessageAttachmentFlagsIsThumbnail             MessageAttachmentFlags = 1 << 1
+	MessageAttachmentFlagsIsRemix                 MessageAttachmentFlags = 1 << 2
+	MessageAttachmentFlagsIsSpoiler               MessageAttachmentFlags = 1 << 3
+	MessageAttachmentFlagsContainsExplicitContent MessageAttachmentFlags = 1 << 4
+	MessageAttachmentFlagsIsAnimated              MessageAttachmentFlags = 1 << 5
+	MessageAttachmentFlagsContainsGoreContent     MessageAttachmentFlags = 1 << 6
+	MessageAttachmentFlagsContainsSelfHarmContent MessageAttachmentFlags = 1 << 7
 )
 
 // MessageEmbedFooter is a part of a MessageEmbed struct.
@@ -612,26 +664,73 @@ type MessageEmbedFooter struct {
 
 // MessageEmbedImage is a part of a MessageEmbed struct.
 type MessageEmbedImage struct {
-	URL      string `json:"url"`
-	ProxyURL string `json:"proxy_url,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
+	URL                string                 `json:"url"`
+	ProxyURL           string                 `json:"proxy_url,omitempty"`
+	Width              int                    `json:"width,omitempty"`
+	Height             int                    `json:"height,omitempty"`
+	ContentType        string                 `json:"content_type,omitempty"`
+	Placeholder        string                 `json:"placeholder,omitempty"`
+	PlaceholderVersion int                    `json:"placeholder_version,omitempty"`
+	Description        string                 `json:"description,omitempty"`
+	Flags              MessageEmbedMediaFlags `json:"flags,omitempty"`
 }
 
 // MessageEmbedThumbnail is a part of a MessageEmbed struct.
 type MessageEmbedThumbnail struct {
-	URL      string `json:"url"`
-	ProxyURL string `json:"proxy_url,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
+	URL                string                 `json:"url"`
+	ProxyURL           string                 `json:"proxy_url,omitempty"`
+	Width              int                    `json:"width,omitempty"`
+	Height             int                    `json:"height,omitempty"`
+	ContentType        string                 `json:"content_type,omitempty"`
+	Placeholder        string                 `json:"placeholder,omitempty"`
+	PlaceholderVersion int                    `json:"placeholder_version,omitempty"`
+	Description        string                 `json:"description,omitempty"`
+	Flags              MessageEmbedMediaFlags `json:"flags,omitempty"`
 }
 
 // MessageEmbedVideo is a part of a MessageEmbed struct.
 type MessageEmbedVideo struct {
-	URL    string `json:"url,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	URL                string                 `json:"url,omitempty"`
+	ProxyURL           string                 `json:"proxy_url,omitempty"`
+	Width              int                    `json:"width,omitempty"`
+	Height             int                    `json:"height,omitempty"`
+	ContentType        string                 `json:"content_type,omitempty"`
+	Placeholder        string                 `json:"placeholder,omitempty"`
+	PlaceholderVersion int                    `json:"placeholder_version,omitempty"`
+	Description        string                 `json:"description,omitempty"`
+	Flags              MessageEmbedMediaFlags `json:"flags,omitempty"`
 }
+
+// MessageEmbedAudio is a part of a MessageEmbed struct. Discord sets it for
+// direct audio links, which render with an inline audio player.
+type MessageEmbedAudio struct {
+	URL         string `json:"url,omitempty"`
+	ProxyURL    string `json:"proxy_url,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// MessageEmbedMediaFlags are flags on an embed's image, thumbnail or video.
+type MessageEmbedMediaFlags int
+
+// Valid MessageEmbedMediaFlags values.
+const (
+	MessageEmbedMediaFlagsIsAnimated MessageEmbedMediaFlags = 1 << 5
+)
+
+// MessageEmbedFlags are flags on a MessageEmbed.
+type MessageEmbedFlags int
+
+// Valid MessageEmbedFlags values.
+//
+// The CONTAINS_* content scanning flags can be added after the message is
+// sent, in a later Message Update event.
+const (
+	MessageEmbedFlagsContainsExplicitContent MessageEmbedFlags = 1 << 4
+	MessageEmbedFlagsIsContentInventoryEntry MessageEmbedFlags = 1 << 5
+	MessageEmbedFlagsContainsGoreContent     MessageEmbedFlags = 1 << 6
+	MessageEmbedFlagsContainsSelfHarmContent MessageEmbedFlags = 1 << 7
+)
 
 // MessageEmbedProvider is a part of a MessageEmbed struct.
 type MessageEmbedProvider struct {
@@ -669,6 +768,31 @@ type MessageEmbed struct {
 	Provider    *MessageEmbedProvider  `json:"provider,omitempty"`
 	Author      *MessageEmbedAuthor    `json:"author,omitempty"`
 	Fields      []*MessageEmbedField   `json:"fields,omitempty"`
+	Audio       *MessageEmbedAudio     `json:"audio,omitempty"`
+	// Components holds the Components V2 layout of a link preview. It is only
+	// present on EmbedTypeComponents embeds and always contains a single Container.
+	Components []MessageComponent `json:"components,omitempty"`
+	Flags      MessageEmbedFlags  `json:"flags,omitempty"`
+}
+
+// UnmarshalJSON decodes the components of a component embed.
+func (e *MessageEmbed) UnmarshalJSON(data []byte) error {
+	type messageEmbed MessageEmbed
+	var v struct {
+		messageEmbed
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*e = MessageEmbed(v.messageEmbed)
+	if v.RawComponents != nil {
+		e.Components = make([]MessageComponent, len(v.RawComponents))
+		for i, raw := range v.RawComponents {
+			e.Components[i] = raw.MessageComponent
+		}
+	}
+	return nil
 }
 
 // EmbedType is the type of embed
@@ -684,6 +808,8 @@ const (
 	EmbedTypeArticle    EmbedType = "article"
 	EmbedTypeLink       EmbedType = "link"
 	EmbedTypePollResult EmbedType = "poll_result"
+	EmbedTypeAudio      EmbedType = "audio"
+	EmbedTypeComponents EmbedType = "components"
 )
 
 // MessageReactions holds a reactions object for a message.

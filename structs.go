@@ -473,7 +473,21 @@ const (
 	// ChannelFlagRequireTag indicates whether a tag is required to be specified when creating a thread.
 	// NOTE: forum channels only.
 	ChannelFlagRequireTag ChannelFlags = 1 << 4
+	// ChannelFlagHideMediaDownloadOptions hides the embedded media download options.
+	// NOTE: media channels only.
+	ChannelFlagHideMediaDownloadOptions ChannelFlags = 1 << 15
+	// ChannelFlagObfuscated indicates the channel's metadata was obfuscated
+	// because the current user cannot view it. Only set on channels received
+	// over the Gateway; the HTTP API never sets it. Use Channel.IsObfuscated.
+	ChannelFlagObfuscated ChannelFlags = 1 << 17
+	// ChannelFlagIsSpoilerChannel indicates users must opt in to view the
+	// channel's contents.
+	ChannelFlagIsSpoilerChannel ChannelFlags = 1 << 21
 )
+
+// ObfuscatedChannelName is the name Discord gives channels whose metadata is
+// obfuscated because the current user cannot view them.
+const ObfuscatedChannelName = "___hidden___"
 
 // ForumSortOrderType represents sort order of a forum channel.
 type ForumSortOrderType int
@@ -622,6 +636,15 @@ type Channel struct {
 // Mention returns a string which mentions the channel
 func (c *Channel) Mention() string {
 	return fmt.Sprintf("<#%s>", c.ID)
+}
+
+// IsObfuscated reports whether Discord obfuscated the channel's metadata
+// because the current user cannot view it. Such channels are named
+// ObfuscatedChannelName and carry a single @everyone VIEW_CHANNEL deny
+// overwrite. A later Channel Update event delivers the full data once the
+// user can view the channel.
+func (c *Channel) IsObfuscated() bool {
+	return c != nil && c.Flags&ChannelFlagObfuscated != 0
 }
 
 // IsThread is a helper function to determine if channel is a thread or not
@@ -1529,7 +1552,10 @@ const (
 	GuildFeatureCreatorStorePage                      GuildFeature = "CREATOR_STORE_PAGE"
 	GuildFeatureDeveloperSupportServer                GuildFeature = "DEVELOPER_SUPPORT_SERVER"
 	GuildFeatureDiscoverable                          GuildFeature = "DISCOVERABLE"
+	GuildFeatureEnhancedRoleColors                    GuildFeature = "ENHANCED_ROLE_COLORS"
 	GuildFeatureFeaturable                            GuildFeature = "FEATURABLE"
+	GuildFeatureGuestsEnabled                         GuildFeature = "GUESTS_ENABLED"
+	GuildFeatureGuildTags                             GuildFeature = "GUILD_TAGS"
 	GuildFeatureInvitesDisabled                       GuildFeature = "INVITES_DISABLED"
 	GuildFeatureInviteSplash                          GuildFeature = "INVITE_SPLASH"
 	GuildFeatureMemberVerificationGateEnabled         GuildFeature = "MEMBER_VERIFICATION_GATE_ENABLED"
@@ -1538,6 +1564,7 @@ const (
 	GuildFeatureNews                                  GuildFeature = "NEWS"
 	GuildFeaturePartnered                             GuildFeature = "PARTNERED"
 	GuildFeaturePreviewEnabled                        GuildFeature = "PREVIEW_ENABLED"
+	GuildFeaturePruneRequiresAdmin                    GuildFeature = "PRUNE_REQUIRES_ADMIN"
 	GuildFeatureRaidAlertsDisabled                    GuildFeature = "RAID_ALERTS_DISABLED"
 	GuildFeatureRoleIcons                             GuildFeature = "ROLE_ICONS"
 	GuildFeatureRoleSubscriptionsAvailableForPurchase GuildFeature = "ROLE_SUBSCRIPTIONS_AVAILABLE_FOR_PURCHASE"
@@ -2377,6 +2404,7 @@ const (
 	AuditLogActionChannelOverwriteCreate AuditLogAction = 13
 	AuditLogActionChannelOverwriteUpdate AuditLogAction = 14
 	AuditLogActionChannelOverwriteDelete AuditLogAction = 15
+	AuditLogActionChannelPositionUpdate  AuditLogAction = 16
 
 	AuditLogActionMemberKick       AuditLogAction = 20
 	AuditLogActionMemberPrune      AuditLogAction = 21
@@ -2388,9 +2416,10 @@ const (
 	AuditLogActionMemberDisconnect AuditLogAction = 27
 	AuditLogActionBotAdd           AuditLogAction = 28
 
-	AuditLogActionRoleCreate AuditLogAction = 30
-	AuditLogActionRoleUpdate AuditLogAction = 31
-	AuditLogActionRoleDelete AuditLogAction = 32
+	AuditLogActionRoleCreate         AuditLogAction = 30
+	AuditLogActionRoleUpdate         AuditLogAction = 31
+	AuditLogActionRoleDelete         AuditLogAction = 32
+	AuditLogActionRolePositionUpdate AuditLogAction = 33
 
 	AuditLogActionInviteCreate AuditLogAction = 40
 	AuditLogActionInviteUpdate AuditLogAction = 41

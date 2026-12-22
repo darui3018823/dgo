@@ -44,6 +44,28 @@ go mod tidy
   errors.As(err, &v)`, still compiles but now panics at run time. Run
   `go vet ./...` before upgrading; it reports these call sites.
 
+## v1.3.0 additions
+
+v1.3.0 is a minor release that adds the Discord API features documented up to
+2026-12-18. Existing functions and methods keep their signatures. See the
+[v1.3.0 release notes](releases/v1.3.0.md).
+
+```sh
+go get github.com/darui3018823/dgo@v1.3.0
+go mod tidy
+```
+
+- `MessageAttachment` is no longer comparable, because `ClipParticipants` is
+  a slice. Compare attachment `ID` fields instead of attachment values, and do
+  not use attachment values as map keys.
+- `MessageEmbed` has an `UnmarshalJSON` method. A struct that embeds
+  `MessageEmbed` inherits it, so `json.Unmarshal` fills only the embed fields.
+  Use a named field instead of embedding.
+- Attachments from a received message that are passed back in
+  `MessageEdit.Attachments` now also send their title, alt text, placeholder
+  and clip fields. An empty `Description` is not sent, so it does not clear
+  existing alt text.
+
 ## Migrating the module path
 
 Replace old imports with the dgo module:

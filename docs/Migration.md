@@ -47,7 +47,8 @@ go mod tidy
 ## v1.3.0 additions
 
 v1.3.0 is a minor release that adds the Discord API features documented up to
-2026-12-18. Existing functions and methods keep their signatures. See the
+2026-12-18, plus WebP and AVIF CDN image URLs. Existing functions and methods
+keep their signatures. See the
 [v1.3.0 release notes](releases/v1.3.0.md).
 
 ```sh
@@ -60,7 +61,8 @@ go mod tidy
   not use attachment values as map keys.
 - `MessageEmbed` has an `UnmarshalJSON` method. A struct that embeds
   `MessageEmbed` inherits it, so `json.Unmarshal` fills only the embed fields.
-  Use a named field instead of embedding.
+  Use a named field instead of embedding, or give the struct its own
+  `UnmarshalJSON`.
 - Attachments from a received message that are passed back in
   `MessageEdit.Attachments` now also send their title, alt text, placeholder
   and clip fields. An empty `Description` is not sent, so it does not clear

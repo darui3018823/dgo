@@ -36,15 +36,16 @@ var (
 	EndpointSoundboardDefaultSounds = EndpointAPI + "soundboard-default-sounds"
 	EndpointSKUs                    = EndpointAPI + "skus"
 
-	EndpointCDN             = "https://cdn.discordapp.com/"
-	EndpointCDNAttachments  = EndpointCDN + "attachments/"
-	EndpointCDNAvatars      = EndpointCDN + "avatars/"
-	EndpointCDNIcons        = EndpointCDN + "icons/"
-	EndpointCDNSplashes     = EndpointCDN + "splashes/"
-	EndpointCDNChannelIcons = EndpointCDN + "channel-icons/"
-	EndpointCDNBanners      = EndpointCDN + "banners/"
-	EndpointCDNGuilds       = EndpointCDN + "guilds/"
-	EndpointCDNRoleIcons    = EndpointCDN + "role-icons/"
+	EndpointCDN                  = "https://cdn.discordapp.com/"
+	EndpointCDNAttachments       = EndpointCDN + "attachments/"
+	EndpointCDNAvatars           = EndpointCDN + "avatars/"
+	EndpointCDNIcons             = EndpointCDN + "icons/"
+	EndpointCDNSplashes          = EndpointCDN + "splashes/"
+	EndpointCDNChannelIcons      = EndpointCDN + "channel-icons/"
+	EndpointCDNBanners           = EndpointCDN + "banners/"
+	EndpointCDNGuilds            = EndpointCDN + "guilds/"
+	EndpointCDNRoleIcons         = EndpointCDN + "role-icons/"
+	EndpointCDNAvatarDecorations = EndpointCDN + "avatar-decoration-presets/"
 
 	EndpointVoice        = EndpointAPI + "voice/"
 	EndpointVoiceRegions = EndpointVoice + "regions"
@@ -138,6 +139,9 @@ var (
 
 	EndpointRoleIcon = func(rID, hash string) string {
 		return EndpointCDNRoleIcons + rID + "/" + hash + ".png"
+	}
+	EndpointAvatarDecoration = func(asset string) string {
+		return EndpointCDNAvatarDecorations + asset + ".png"
 	}
 
 	EndpointChannel                             = func(cID string) string { return EndpointChannels + cID }

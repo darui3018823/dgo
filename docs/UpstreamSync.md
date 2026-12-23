@@ -65,3 +65,17 @@ Not added: Identify `capabilities` (Discord documents no capability values
 yet), CDN AVIF output (dgo's CDN endpoint helpers only build fixed `.png` and
 `.gif` URLs, so format selection would need a new API of its own), and Social
 SDK client releases (not part of the bot API).
+
+## 2026-12-22 review
+
+The CDN image formats left out of the 2026-12-20 review are now covered by a
+separate format-aware API, so the existing URL helpers keep returning the
+same URLs:
+
+| Discord change | dgo addition |
+| --- | --- |
+| AVIF and WebP CDN formats, animated WebP and AVIF with `animated=true` | `ImageFormat` and `AvatarURLWithFormat`, `BannerURLWithFormat` and `IconURLWithFormat` on `User`, `Member`, `Guild`, `GuildPreview` and `Role` |
+| Avatar decoration images in PNG, JPEG, WebP and AVIF | `EndpointAvatarDecoration`, `EndpointCDNAvatarDecorations`, `AvatarDecorationData.URL` |
+
+Identify `capabilities` and Social SDK client releases remain out of scope
+for the reasons given in the 2026-12-20 review.

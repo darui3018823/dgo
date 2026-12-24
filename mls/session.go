@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"strconv"
 	"sync"
@@ -413,6 +414,13 @@ func (s *GroupSession) ProcessWelcome(data []byte) error {
 	}
 
 	oldState, _ := s.loadStateLocked()
+	// mls-go v1.7.0+ refuses JoinGroup for a group ID the client already
+	// holds, so drop the local pending group created for this voice channel
+	// before joining by Welcome. The Remove proposal LeaveGroup returns is not
+	// needed: the pending group was never shared with other members.
+	if _, err := s.client.LeaveGroup(context.Background(), s.groupID); err != nil && !errors.Is(err, mlscore.ErrGroupNotFound) {
+		return fmt.Errorf("dropping pending MLS group: %w", err)
+	}
 	joinedGroupID, err := s.client.JoinGroup(context.Background(), data)
 	if err != nil {
 		return fmt.Errorf("joining MLS group: %w", err)
